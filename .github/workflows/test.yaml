@@ -21,6 +21,9 @@ jobs:
       - name: Go module download
         run: go mod download
 
+      - name: Vet
+        run: go vet -tags test ./...
+
       - name: Test
         run: go test .  -tags test -coverprofile coverage.out -covermode atomic
 
