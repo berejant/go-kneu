@@ -2,8 +2,6 @@ package kneu
 
 import (
 	"context"
-	"fmt"
-	"github.com/h2non/gock"
 	"github.com/stretchr/testify/assert"
 	"net/http"
 	"sync"
@@ -33,7 +31,7 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			AccessToken: "test-access-token",
 		}
 
-		gock.New(AuthBaseUri).
+		mockKneu(t).
 			Get("/api/user/me").
 			MatchHeader("Authorization", "Bearer test-access-token").
 			Reply(200).
@@ -61,13 +59,12 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			AccessToken: "test-access-token",
 		}
 
-		gock.New(AuthBaseUri).
+		mockKneu(t).
 			Get("/api/user/me").
 			MatchHeader("Authorization", "Bearer test-access-token").
 			Reply(500)
 
 		userMe, err := client.GetUserMe(t.Context())
-		fmt.Println(err.Error())
 		assert.Error(t, err)
 		assert.Equal(t, "Receive http code: 500", err.Error())
 		assert.Empty(t, userMe)
@@ -78,7 +75,7 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			AccessToken: "test-access-token",
 		}
 
-		gock.New(AuthBaseUri).
+		mockKneu(t).
 			Get("/api/user/me").
 			MatchHeader("Authorization", "Bearer test-access-token").
 			Reply(402).
@@ -87,7 +84,6 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			}`)
 
 		userMe, err := client.GetUserMe(t.Context())
-		fmt.Println(err.Error())
 		assert.Error(t, err)
 		assert.Equal(t, "API error: Test error description", err.Error())
 		assert.Empty(t, userMe)

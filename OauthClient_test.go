@@ -2,7 +2,6 @@ package kneu
 
 import (
 	"context"
-	"github.com/h2non/gock"
 	"github.com/stretchr/testify/assert"
 	"net/http"
 	"sync"
@@ -29,10 +28,8 @@ func TestOauthClient_GetOauthToken(t *testing.T) {
 
 	expectedPost := "client_id=100&client_secret=test_secret&code=test_code&redirect_uri=http%3A%2F%2Flocalhost%2Fredirect_uri&grant_type=authorization_code"
 
-	defer gock.Off()
-
 	t.Run("success", func(t *testing.T) {
-		gock.New(AuthBaseUri).
+		mockKneu(t).
 			Post("/oauth/token").
 			MatchType("url").
 			BodyString(expectedPost).
@@ -59,7 +56,7 @@ func TestOauthClient_GetOauthToken(t *testing.T) {
 	})
 
 	t.Run("http_error", func(t *testing.T) {
-		gock.New(AuthBaseUri).
+		mockKneu(t).
 			Post("/oauth/token").
 			MatchType("url").
 			BodyString(expectedPost).
@@ -77,7 +74,7 @@ func TestOauthClient_GetOauthToken(t *testing.T) {
 	})
 
 	t.Run("api_error", func(t *testing.T) {
-		gock.New(AuthBaseUri).
+		mockKneu(t).
 			Post("/oauth/token").
 			MatchType("url").
 			BodyString(expectedPost).
