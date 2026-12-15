@@ -2,6 +2,7 @@ package kneu
 
 import (
 	"errors"
+	"github.com/h2non/gock"
 	"github.com/stretchr/testify/assert"
 	"io"
 	"net"
@@ -48,6 +49,18 @@ type stubBody struct {
 func (body *stubBody) Close() error {
 	body.closed = true
 	return nil
+}
+
+// mockKneu starts a gock mock of a request to AuthBaseUri. gock intercepts the requests of
+// http.DefaultTransport, which DefaultHttpClient uses, until the end of the test, which checks
+// that every request mocked was made.
+func mockKneu(t *testing.T) *gock.Request {
+	t.Helper()
+	t.Cleanup(func() {
+		assert.True(t, gock.IsDone(), "a mocked request was not made")
+		gock.Off()
+	})
+	return gock.New(AuthBaseUri)
 }
 
 // setDefaultHttpClient replaces DefaultHttpClient until the end of the test.
