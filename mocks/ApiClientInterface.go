@@ -3,6 +3,8 @@
 package mocks
 
 import (
+	context "context"
+
 	kneu "github.com/berejant/go-kneu"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -12,9 +14,9 @@ type ApiClientInterface struct {
 	mock.Mock
 }
 
-// GetUserMe provides a mock function with given fields:
-func (_m *ApiClientInterface) GetUserMe() (kneu.UserMeResponse, error) {
-	ret := _m.Called()
+// GetUserMe provides a mock function with given fields: ctx
+func (_m *ApiClientInterface) GetUserMe(ctx context.Context) (kneu.UserMeResponse, error) {
+	ret := _m.Called(ctx)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetUserMe")
@@ -22,17 +24,17 @@ func (_m *ApiClientInterface) GetUserMe() (kneu.UserMeResponse, error) {
 
 	var r0 kneu.UserMeResponse
 	var r1 error
-	if rf, ok := ret.Get(0).(func() (kneu.UserMeResponse, error)); ok {
-		return rf()
+	if rf, ok := ret.Get(0).(func(context.Context) (kneu.UserMeResponse, error)); ok {
+		return rf(ctx)
 	}
-	if rf, ok := ret.Get(0).(func() kneu.UserMeResponse); ok {
-		r0 = rf()
+	if rf, ok := ret.Get(0).(func(context.Context) kneu.UserMeResponse); ok {
+		r0 = rf(ctx)
 	} else {
 		r0 = ret.Get(0).(kneu.UserMeResponse)
 	}
 
-	if rf, ok := ret.Get(1).(func() error); ok {
-		r1 = rf()
+	if rf, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = rf(ctx)
 	} else {
 		r1 = ret.Error(1)
 	}

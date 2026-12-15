@@ -1,6 +1,7 @@
 package kneu
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -10,7 +11,7 @@ import (
 
 type OauthClientInterface interface {
 	GetOauthUrl(redirectUri string, state string) string
-	GetOauthToken(redirectUri string, code string) (tokenResponse OauthTokenResponse, err error)
+	GetOauthToken(ctx context.Context, redirectUri string, code string) (tokenResponse OauthTokenResponse, err error)
 }
 
 type OauthClient struct {
@@ -34,23 +35,19 @@ type oauthErrorResponse struct {
 }
 
 func (client *OauthClient) GetOauthUrl(redirectUri string, state string) string {
-	if client.BaseUri == "" {
-		client.BaseUri = AuthBaseUri
-	}
-
-	return client.BaseUri +
+	return baseUriOrDefault(client.BaseUri) +
 		"/oauth?response_type=code" +
 		"&client_id=" + strconv.FormatUint(uint64(client.ClientId), 10) +
 		"&redirect_uri=" + url.QueryEscape(redirectUri) +
 		"&state=" + url.QueryEscape(state)
 }
 
-func (client *OauthClient) GetOauthToken(redirectUri string, code string) (tokenResponse OauthTokenResponse, err error) {
+// GetOauthToken exchanges the code of the OAuth redirect for an access token.
+// Cancelling ctx, or its deadline, stops the request; the Timeout of
+// HttpClient still applies.
+func (client *OauthClient) GetOauthToken(ctx context.Context, redirectUri string, code string) (tokenResponse OauthTokenResponse, err error) {
+	var request *http.Request
 	var response *http.Response
-
-	if client.BaseUri == "" {
-		client.BaseUri = AuthBaseUri
-	}
 
 	postData := "client_id=" + strconv.FormatUint(uint64(client.ClientId), 10) +
 		"&client_secret=" + url.QueryEscape(client.ClientSecret) +
@@ -58,12 +55,16 @@ func (client *OauthClient) GetOauthToken(redirectUri string, code string) (token
 		"&redirect_uri=" + url.QueryEscape(redirectUri) +
 		"&grant_type=authorization_code"
 
+	request, err = http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		baseUriOrDefault(client.BaseUri)+"/oauth/token",
+		strings.NewReader(postData),
+	)
+
 	if err == nil {
-		response, err = httpClientOrDefault(client.HttpClient).Post(
-			client.BaseUri+"/oauth/token",
-			"application/x-www-form-urlencoded",
-			strings.NewReader(postData),
-		)
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response, err = httpClientOrDefault(client.HttpClient).Do(request)
 
 		if err == nil {
 			defer response.Body.Close()

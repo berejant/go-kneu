@@ -1,6 +1,7 @@
 package kneu
 
 import (
+	"errors"
 	"github.com/stretchr/testify/assert"
 	"io"
 	"net"
@@ -58,12 +59,41 @@ func setDefaultHttpClient(t *testing.T, httpClient *http.Client) {
 	})
 }
 
-// newSlowServer starts a server that answers in a second, or once the client
-// gives up, and returns it with a client that gives up after 50 milliseconds.
-func newSlowServer(t *testing.T) (*httptest.Server, *http.Client) {
+// roundTripFunc is an http.RoundTripper without state, so it serves
+// concurrent requests.
+type roundTripFunc func(request *http.Request) (*http.Response, error)
+
+func (roundTrip roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return roundTrip(request)
+}
+
+// answerOnly returns a transport, safe for concurrent requests, that answers
+// a request to url with 200 and body and fails a request to any other URL.
+func answerOnly(url string, body string) http.RoundTripper {
+	return roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.URL.String() != url {
+			return nil, errors.New("unexpected request to " + request.URL.String())
+		}
+
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{},
+			Body:       io.NopCloser(strings.NewReader(body)),
+			Request:    request,
+		}, nil
+	})
+}
+
+// newSlowServer starts a server that calls onRequest, unless it is nil, when
+// a request arrives and answers in a second, or once the client gives up. It
+// returns the server with a client that gives up after 50 milliseconds.
+func newSlowServer(t *testing.T, onRequest func()) (*httptest.Server, *http.Client) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The server cancels r.Context() on disconnect only once the body is read.
 		_, _ = io.Copy(io.Discard, r.Body)
+		if onRequest != nil {
+			onRequest()
+		}
 		select {
 		case <-r.Context().Done():
 		case <-time.After(time.Second):

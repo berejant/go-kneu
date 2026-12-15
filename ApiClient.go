@@ -1,13 +1,14 @@
 package kneu
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 )
 
 type ApiClientInterface interface {
-	GetUserMe() (response UserMeResponse, err error)
+	GetUserMe(ctx context.Context) (response UserMeResponse, err error)
 }
 
 type ApiClient struct {
@@ -38,14 +39,10 @@ type UserMeResponse struct {
 	DepartmentId uint `json:"department_id"`
 }
 
-func (client *ApiClient) doRequest(requestUri string, responseInterface any) error {
+func (client *ApiClient) doRequest(ctx context.Context, requestUri string, responseInterface any) error {
 	var response *http.Response
 
-	if client.BaseUri == "" {
-		client.BaseUri = AuthBaseUri
-	}
-
-	request, err := http.NewRequest(http.MethodGet, client.BaseUri+"/api/"+requestUri, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, baseUriOrDefault(client.BaseUri)+"/api/"+requestUri, nil)
 
 	if err == nil {
 		request.Header.Set("Authorization", "Bearer "+client.AccessToken)
@@ -73,7 +70,9 @@ func (client *ApiClient) doRequest(requestUri string, responseInterface any) err
 	return err
 }
 
-func (client *ApiClient) GetUserMe() (response UserMeResponse, err error) {
-	err = client.doRequest("user/me", &response)
+// GetUserMe returns the user of AccessToken. Cancelling ctx, or its deadline,
+// stops the request; the Timeout of HttpClient still applies.
+func (client *ApiClient) GetUserMe(ctx context.Context) (response UserMeResponse, err error) {
+	err = client.doRequest(ctx, "user/me", &response)
 	return
 }

@@ -1,11 +1,15 @@
 package kneu
 
 import (
+	"context"
 	"fmt"
 	"github.com/h2non/gock"
 	"github.com/stretchr/testify/assert"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestApiClient_GetUserMe(t *testing.T) {
@@ -46,7 +50,7 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			"gender": "male"
 		}`)
 
-		userMe, err := client.GetUserMe()
+		userMe, err := client.GetUserMe(t.Context())
 
 		assert.NoError(t, err)
 		assert.Equal(t, expectedUserMe, userMe)
@@ -62,7 +66,7 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			MatchHeader("Authorization", "Bearer test-access-token").
 			Reply(500)
 
-		userMe, err := client.GetUserMe()
+		userMe, err := client.GetUserMe(t.Context())
 		fmt.Println(err.Error())
 		assert.Error(t, err)
 		assert.Equal(t, "Receive http code: 500", err.Error())
@@ -82,7 +86,7 @@ func TestApiClient_GetUserMe(t *testing.T) {
 				"error": "Test error description"
 			}`)
 
-		userMe, err := client.GetUserMe()
+		userMe, err := client.GetUserMe(t.Context())
 		fmt.Println(err.Error())
 		assert.Error(t, err)
 		assert.Equal(t, "API error: Test error description", err.Error())
@@ -98,14 +102,14 @@ func TestApiClient_GetUserMe(t *testing.T) {
 		var userMe UserMeResponse
 		var err error
 		assert.NotPanics(t, func() {
-			userMe, err = client.GetUserMe()
+			userMe, err = client.GetUserMe(t.Context())
 		})
 		assert.ErrorContains(t, err, "missing protocol scheme")
 		assert.Empty(t, userMe)
 	})
 
 	t.Run("timeout", func(t *testing.T) {
-		server, httpClient := newSlowServer(t)
+		server, httpClient := newSlowServer(t, nil)
 
 		client := ApiClient{
 			AccessToken: "test-access-token",
@@ -113,10 +117,95 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			HttpClient:  httpClient,
 		}
 
-		userMe, err := client.GetUserMe()
+		// The Timeout of HttpClient applies within a longer deadline of ctx.
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+
+		userMe, err := client.GetUserMe(ctx)
 
 		assertTimeoutError(t, err)
 		assert.Empty(t, userMe)
+	})
+
+	t.Run("context_canceled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		// The caller goes away while KNEU prepares the answer.
+		server, httpClient := newSlowServer(t, cancel)
+		httpClient.Timeout = DefaultTimeout
+
+		client := ApiClient{
+			AccessToken: "test-access-token",
+			BaseUri:     server.URL,
+			HttpClient:  httpClient,
+		}
+
+		userMe, err := client.GetUserMe(ctx)
+
+		assert.ErrorIs(t, err, context.Canceled)
+		assert.Empty(t, userMe)
+	})
+
+	t.Run("context_canceled_before_request", func(t *testing.T) {
+		var requested atomic.Bool
+		server, httpClient := newSlowServer(t, func() { requested.Store(true) })
+
+		client := ApiClient{
+			AccessToken: "test-access-token",
+			BaseUri:     server.URL,
+			HttpClient:  httpClient,
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		userMe, err := client.GetUserMe(ctx)
+
+		assert.ErrorIs(t, err, context.Canceled)
+		assert.Empty(t, userMe)
+		assert.False(t, requested.Load())
+	})
+
+	t.Run("context_deadline_before_timeout", func(t *testing.T) {
+		server, httpClient := newSlowServer(t, nil)
+		httpClient.Timeout = DefaultTimeout
+
+		client := ApiClient{
+			AccessToken: "test-access-token",
+			BaseUri:     server.URL,
+			HttpClient:  httpClient,
+		}
+
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+
+		start := time.Now()
+		userMe, err := client.GetUserMe(ctx)
+
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		assertTimeoutError(t, err)
+		// The server answers in a second and HttpClient gives up in 10.
+		assert.Less(t, time.Since(start), time.Second)
+		assert.Empty(t, userMe)
+	})
+
+	t.Run("concurrent_requests_with_empty_base_uri", func(t *testing.T) {
+		client := ApiClient{
+			AccessToken: "test-access-token",
+			HttpClient:  &http.Client{Transport: answerOnly(AuthBaseUri+"/api/user/me", `{"id": 999}`)},
+		}
+
+		var waitGroup sync.WaitGroup
+		for range 8 {
+			waitGroup.Go(func() {
+				userMe, err := client.GetUserMe(t.Context())
+
+				assert.NoError(t, err)
+				assert.Equal(t, uint(999), userMe.Id)
+			})
+		}
+		waitGroup.Wait()
+
+		assert.Empty(t, client.BaseUri)
 	})
 
 	t.Run("nil_http_client_uses_default", func(t *testing.T) {
@@ -127,7 +216,7 @@ func TestApiClient_GetUserMe(t *testing.T) {
 			AccessToken: "test-access-token",
 		}
 
-		userMe, err := client.GetUserMe()
+		userMe, err := client.GetUserMe(t.Context())
 
 		assert.NoError(t, err)
 		assert.Equal(t, uint(999), userMe.Id)
@@ -154,7 +243,7 @@ func TestApiClient_GetUserMe(t *testing.T) {
 				HttpClient:  &http.Client{Transport: transport},
 			}
 
-			_, _ = client.GetUserMe()
+			_, _ = client.GetUserMe(t.Context())
 
 			if assert.NotNil(t, transport.responseBody) {
 				assert.True(t, transport.responseBody.closed)

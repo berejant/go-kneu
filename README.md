@@ -11,13 +11,45 @@ oauthClient := &kneu.OauthClient{
 	ClientSecret: clientSecret,
 }
 redirectUrl := oauthClient.GetOauthUrl(redirectUri, state)
-tokenResponse, err := oauthClient.GetOauthToken(redirectUri, code)
+tokenResponse, err := oauthClient.GetOauthToken(ctx, redirectUri, code)
 
 apiClient := &kneu.ApiClient{AccessToken: tokenResponse.AccessToken}
-userMe, err := apiClient.GetUserMe()
+userMe, err := apiClient.GetUserMe(ctx)
 ```
 
-`BaseUri` of both clients defaults to `kneu.AuthBaseUri`.
+`BaseUri` of both clients defaults to `kneu.AuthBaseUri`. The clients do not
+change their fields, so one client can serve concurrent requests.
+
+## Context
+
+`GetOauthToken` and `GetUserMe` send their request with `ctx`: when `ctx` is
+cancelled or its deadline passes, the request stops, and
+`errors.Is(err, context.Canceled)` (or `context.DeadlineExceeded`) holds for
+the error it returns. In an HTTP handler pass the context of the incoming
+request, so a visitor who goes away stops the call to KNEU:
+
+```go
+tokenResponse, err := oauthClient.GetOauthToken(request.Context(), redirectUri, code)
+```
+
+The timeout of the HTTP client (below) applies as well: the request stops at
+whichever comes first.
+
+### Upgrading from v0.1
+
+v0.2.0 changed the interfaces: `GetOauthToken` of `OauthClient` and
+`OauthClientInterface`, and `GetUserMe` of `ApiClient` and
+`ApiClientInterface`, take a `context.Context` as their first argument, and so
+do the mocks in `mocks/`. Pass the context of the caller (or
+`context.Background()` where there is none), and match it in mock expectations,
+for example with `mock.Anything`:
+
+```go
+oauthClientMock.On("GetOauthToken", mock.Anything, redirectUri, code).Return(tokenResponse, nil)
+apiClientMock.On("GetUserMe", mock.Anything).Return(userMe, nil)
+```
+
+`GetOauthUrl` is unchanged.
 
 ## HTTP client and timeout
 
