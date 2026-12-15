@@ -13,6 +13,8 @@ type ApiClientInterface interface {
 type ApiClient struct {
 	AccessToken string
 	BaseUri     string
+	// HttpClient sends the requests; nil means DefaultHttpClient.
+	HttpClient *http.Client
 }
 
 type apiErrorResponse struct {
@@ -44,10 +46,14 @@ func (client *ApiClient) doRequest(requestUri string, responseInterface any) err
 	}
 
 	request, err := http.NewRequest(http.MethodGet, client.BaseUri+"/api/"+requestUri, nil)
-	request.Header.Set("Authorization", "Bearer "+client.AccessToken)
 
 	if err == nil {
-		response, err = http.DefaultClient.Do(request)
+		request.Header.Set("Authorization", "Bearer "+client.AccessToken)
+		response, err = httpClientOrDefault(client.HttpClient).Do(request)
+
+		if err == nil {
+			defer response.Body.Close()
+		}
 
 		if err == nil && response.StatusCode != 200 {
 			errorResponse := apiErrorResponse{}

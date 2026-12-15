@@ -17,6 +17,8 @@ type OauthClient struct {
 	ClientId     uint
 	ClientSecret string
 	BaseUri      string
+	// HttpClient sends the requests; nil means DefaultHttpClient.
+	HttpClient *http.Client
 }
 
 type OauthTokenResponse struct {
@@ -57,11 +59,15 @@ func (client *OauthClient) GetOauthToken(redirectUri string, code string) (token
 		"&grant_type=authorization_code"
 
 	if err == nil {
-		response, err = http.Post(
+		response, err = httpClientOrDefault(client.HttpClient).Post(
 			client.BaseUri+"/oauth/token",
 			"application/x-www-form-urlencoded",
 			strings.NewReader(postData),
 		)
+
+		if err == nil {
+			defer response.Body.Close()
+		}
 
 		if err == nil && response.StatusCode != 200 {
 			errorResponse := oauthErrorResponse{}

@@ -3,6 +3,7 @@ package kneu
 import (
 	"github.com/h2non/gock"
 	"github.com/stretchr/testify/assert"
+	"net/http"
 	"testing"
 )
 
@@ -92,4 +93,66 @@ func TestOauthClient_GetOauthToken(t *testing.T) {
 		assert.Error(t, err)
 		assert.Equal(t, "Fake: Test error description", err.Error())
 	})
+
+	t.Run("timeout", func(t *testing.T) {
+		server, httpClient := newSlowServer(t)
+
+		client := OauthClient{
+			ClientId:     clientId,
+			ClientSecret: clientSecret,
+			BaseUri:      server.URL,
+			HttpClient:   httpClient,
+		}
+
+		tokenResponse, err := client.GetOauthToken(redirectUri, "test_code")
+
+		assertTimeoutError(t, err)
+		assert.Empty(t, tokenResponse)
+	})
+
+	t.Run("nil_http_client_uses_default", func(t *testing.T) {
+		transport := &stubTransport{statusCode: 200, body: `{"access_token": "00000eb1ed29a47b4c38f9700d49AA00"}`}
+		setDefaultHttpClient(t, &http.Client{Transport: transport})
+
+		client := OauthClient{
+			ClientId:     clientId,
+			ClientSecret: clientSecret,
+		}
+
+		tokenResponse, err := client.GetOauthToken(redirectUri, "test_code")
+
+		assert.NoError(t, err)
+		assert.Equal(t, "00000eb1ed29a47b4c38f9700d49AA00", tokenResponse.AccessToken)
+		if assert.NotNil(t, transport.request) {
+			assert.Equal(t, http.MethodPost, transport.request.Method)
+			assert.Equal(t, AuthBaseUri+"/oauth/token", transport.request.URL.String())
+			assert.Equal(t, "application/x-www-form-urlencoded", transport.request.Header.Get("Content-Type"))
+		}
+	})
+
+	for _, testCase := range []struct {
+		name       string
+		statusCode int
+		body       string
+	}{
+		{name: "success", statusCode: 200, body: `{"access_token": "00000eb1ed29a47b4c38f9700d49AA00"}`},
+		{name: "http_error", statusCode: 500},
+		{name: "api_error", statusCode: 404, body: `{"error": "Fake", "error_description": "Test error description"}`},
+	} {
+		t.Run("closes_body_on_"+testCase.name, func(t *testing.T) {
+			transport := &stubTransport{statusCode: testCase.statusCode, body: testCase.body}
+
+			client := OauthClient{
+				ClientId:     clientId,
+				ClientSecret: clientSecret,
+				HttpClient:   &http.Client{Transport: transport},
+			}
+
+			_, _ = client.GetOauthToken(redirectUri, "test_code")
+
+			if assert.NotNil(t, transport.responseBody) {
+				assert.True(t, transport.responseBody.closed)
+			}
+		})
+	}
 }
