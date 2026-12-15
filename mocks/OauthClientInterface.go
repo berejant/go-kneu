@@ -3,6 +3,8 @@
 package mocks
 
 import (
+	context "context"
+
 	kneu "github.com/berejant/go-kneu"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -12,9 +14,9 @@ type OauthClientInterface struct {
 	mock.Mock
 }
 
-// GetOauthToken provides a mock function with given fields: redirectUri, code
-func (_m *OauthClientInterface) GetOauthToken(redirectUri string, code string) (kneu.OauthTokenResponse, error) {
-	ret := _m.Called(redirectUri, code)
+// GetOauthToken provides a mock function with given fields: ctx, redirectUri, code
+func (_m *OauthClientInterface) GetOauthToken(ctx context.Context, redirectUri string, code string) (kneu.OauthTokenResponse, error) {
+	ret := _m.Called(ctx, redirectUri, code)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetOauthToken")
@@ -22,17 +24,17 @@ func (_m *OauthClientInterface) GetOauthToken(redirectUri string, code string) (
 
 	var r0 kneu.OauthTokenResponse
 	var r1 error
-	if rf, ok := ret.Get(0).(func(string, string) (kneu.OauthTokenResponse, error)); ok {
-		return rf(redirectUri, code)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (kneu.OauthTokenResponse, error)); ok {
+		return rf(ctx, redirectUri, code)
 	}
-	if rf, ok := ret.Get(0).(func(string, string) kneu.OauthTokenResponse); ok {
-		r0 = rf(redirectUri, code)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) kneu.OauthTokenResponse); ok {
+		r0 = rf(ctx, redirectUri, code)
 	} else {
 		r0 = ret.Get(0).(kneu.OauthTokenResponse)
 	}
 
-	if rf, ok := ret.Get(1).(func(string, string) error); ok {
-		r1 = rf(redirectUri, code)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, redirectUri, code)
 	} else {
 		r1 = ret.Error(1)
 	}
